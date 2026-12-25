@@ -62,6 +62,7 @@ export class SignalingClient {
     this._ws = null;
     this._peer = null;
     this._dataConns = new Map(); // peerId -> DataConnection (PeerJS)
+    this._pendingQueues = new Map(); // peerId -> queued messages before conn.open
     this._closed = false;
     this._heartbeat = null;
   }
@@ -188,9 +189,20 @@ export class SignalingClient {
 
     return new Promise((resolve, reject) => {
       let settled = false;
+      const baseOpts = {
+        debug: 1,
+        secure: location.protocol === 'https:',
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun.cloudflare.com:3478' },
+          ],
+        },
+      };
       const opts = this.peerJsConfig && this.peerJsConfig.host
-        ? { ...this.peerJsConfig }
-        : { debug: 1 };
+        ? { ...baseOpts, ...this.peerJsConfig }
+        : baseOpts;
 
       const desiredId = this.role === 'host' ? hostId : `${hostId}-${makePeerId()}`;
       const peer = new Peer(desiredId, opts);
@@ -200,7 +212,7 @@ export class SignalingClient {
         if (!settled) {
           settled = true;
           try { peer.destroy(); } catch {}
-          reject(new Error('Timed out connecting to PeerJS signaling broker.'));
+          reject(new Error('Timed out connecting to PeerJS signaling broker. Check internet or switch transport.'));
         }
       }, 15000);
 
@@ -215,21 +227,25 @@ export class SignalingClient {
           // Viewer dials the host signaling data channel
           const conn = peer.connect(hostId, {
             reliable: true,
+            serialization: 'json',
             metadata: { role: 'viewer', name: this.displayName, peerId: id },
           });
           this.hostPeerId = hostId;
+          this._dataConns.set(hostId, conn);
 
           const dialTimer = setTimeout(() => {
             if (!settled) {
               settled = true;
-              reject(new Error(`No active host found for room "${this.roomCode}". Check the code or make sure the host started the room.`));
+              reject(new Error(`No active host found for room "${this.roomCode}". Make sure Host clicked "Start Hosting Room" using Internet Room mode.`));
             }
-          }, 12000);
+          }, 14000);
 
           conn.on('open', () => {
             clearTimeout(dialTimer);
             this._dataConns.set(hostId, conn);
+            this._flushQueue(hostId);
             this._emit('connected', { transport: 'peerjs', peerId: id });
+            this._emit('host-ready', { hostPeerId: hostId, name: 'Host' });
             conn.send({ kind: 'join', from: id, meta: { name: this.displayName } });
             if (!settled) { settled = true; resolve(); }
           });
@@ -240,6 +256,7 @@ export class SignalingClient {
 
           conn.on('close', () => {
             this._dataConns.delete(hostId);
+            this._pendingQueues.delete(hostId);
             if (!this._closed) {
               this._emit('peer-left', { peerId: hostId, role: 'host' });
             }
@@ -256,11 +273,14 @@ export class SignalingClient {
       });
 
       peer.on('connection', (conn) => {
-        // Host receives viewer signaling channel
+        // Host receives viewer signaling channel — store immediately so replies never drop!
         if (this.role !== 'host') return;
         const remoteId = conn.peer;
+        this._dataConns.set(remoteId, conn);
+
         conn.on('open', () => {
           this._dataConns.set(remoteId, conn);
+          this._flushQueue(remoteId);
         });
         conn.on('data', (data) => {
           if (data && typeof data === 'object') {
@@ -269,6 +289,7 @@ export class SignalingClient {
         });
         conn.on('close', () => {
           this._dataConns.delete(remoteId);
+          this._pendingQueues.delete(remoteId);
           this._emit('peer-left', { peerId: remoteId, role: 'viewer' });
         });
       });
@@ -350,16 +371,34 @@ export class SignalingClient {
     }
   }
 
+  _flushQueue(to) {
+    const conn = this._dataConns.get(to);
+    const q = this._pendingQueues.get(to);
+    if (!conn || !conn.open || !q || q.length === 0) return;
+    while (q.length > 0) {
+      try { conn.send(q.shift()); } catch {}
+    }
+    this._pendingQueues.delete(to);
+  }
+
   send(to, kind, payload = {}) {
     if (this._closed) return;
+    // Always deep-clone to plain JSON so RTCSessionDescription/RTCIceCandidate never break cloning
+    let safePayload = {};
+    try { safePayload = JSON.parse(JSON.stringify(payload)); } catch { safePayload = payload; }
+
     if (this.transport === 'broadcast') {
-      this._bcSend({ to, kind, ...payload });
+      this._bcSend({ to, kind, ...safePayload });
     } else if (this.transport === 'ws' && this._ws && this._ws.readyState === WebSocket.OPEN) {
-      this._ws.send(JSON.stringify({ type: kind, room: this.roomCode, to, from: this.peerId, ...payload }));
+      this._ws.send(JSON.stringify({ type: kind, room: this.roomCode, to, from: this.peerId, ...safePayload }));
     } else if (this.transport === 'peerjs') {
+      const msg = { kind, from: this.peerId, ...safePayload };
       const conn = this._dataConns.get(to);
       if (conn && conn.open) {
-        conn.send({ kind, from: this.peerId, ...payload });
+        try { conn.send(msg); } catch {}
+      } else {
+        if (!this._pendingQueues.has(to)) this._pendingQueues.set(to, []);
+        this._pendingQueues.get(to).push(msg);
       }
     }
   }

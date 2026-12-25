@@ -73,6 +73,7 @@ const state = {
   viewerPc: null,
   viewerDc: null,
   viewerTracker: null,
+  viewerPendingCandidates: [],
   viewerSelfStream: null,
   viewerCamOn: false,
   viewerMicOn: false,
@@ -502,6 +503,7 @@ function createHostPeerConnection(peerId, name = 'Viewer') {
     approved,
     videoTx,
     audioTx,
+    pendingCandidates: [],
     tracker: null,
   };
   state.peers.set(peerId, peer);
@@ -510,7 +512,12 @@ function createHostPeerConnection(peerId, name = 'Viewer') {
 
   pc.onicecandidate = (ev) => {
     if (ev.candidate && state.signaling && state.settings.transport !== 'manual') {
-      state.signaling.sendSignal(peerId, { type: 'candidate', candidate: ev.candidate });
+      const c = {
+        candidate: ev.candidate.candidate,
+        sdpMid: ev.candidate.sdpMid,
+        sdpMLineIndex: ev.candidate.sdpMLineIndex,
+      };
+      state.signaling.sendSignal(peerId, { type: 'candidate', candidate: c });
     }
   };
 
@@ -572,7 +579,10 @@ function createHostPeerConnection(peerId, name = 'Viewer') {
         const offer = await pc.createOffer();
         offer.sdp = mungeOpusSdp(offer.sdp, state.audioPreset);
         await pc.setLocalDescription(offer);
-        state.signaling.sendSignal(peerId, { type: 'offer', sdp: pc.localDescription });
+        state.signaling.sendSignal(peerId, {
+          type: 'offer',
+          sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp },
+        });
       } catch (err) {
         console.warn('Offer error:', err);
       }
@@ -606,8 +616,17 @@ async function handleHostSignal(from, data) {
   try {
     if (data.type === 'answer' && data.sdp) {
       await peer.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      // Flush any ICE candidates that arrived before the answer
+      while (peer.pendingCandidates.length > 0) {
+        const cand = peer.pendingCandidates.shift();
+        await peer.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+      }
     } else if (data.type === 'candidate' && data.candidate) {
-      await peer.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      if (peer.pc.remoteDescription && peer.pc.remoteDescription.type) {
+        await peer.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      } else {
+        peer.pendingCandidates.push(data.candidate);
+      }
     }
   } catch (err) {
     console.warn('Host signal error:', err);
@@ -899,7 +918,10 @@ async function joinRoom() {
 }
 
 async function onViewerSignalingEvent(type, payload) {
-  if (type === 'signal') {
+  if (type === 'host-ready') {
+    $('viewerWaitingTitle').textContent = 'Host found!';
+    $('viewerWaitingSub').textContent = 'Exchanging encrypted WebRTC handshake…';
+  } else if (type === 'signal') {
     state.hostPeerId = payload.from;
     await handleViewerSignal(payload.from, payload.data);
   } else if (type === 'peer-left') {
@@ -925,7 +947,24 @@ function ensureViewerPeerConnection() {
 
   pc.onicecandidate = (ev) => {
     if (ev.candidate && state.signaling && state.hostPeerId && state.settings.transport !== 'manual') {
-      state.signaling.sendSignal(state.hostPeerId, { type: 'candidate', candidate: ev.candidate });
+      const c = {
+        candidate: ev.candidate.candidate,
+        sdpMid: ev.candidate.sdpMid,
+        sdpMLineIndex: ev.candidate.sdpMLineIndex,
+      };
+      state.signaling.sendSignal(state.hostPeerId, { type: 'candidate', candidate: c });
+    }
+  };
+
+  pc.oniceconnectionstatechange = () => {
+    const s = pc.iceConnectionState;
+    if (s === 'checking') {
+      $('viewerWaitingTitle').textContent = 'Negotiating connection…';
+      $('viewerWaitingSub').textContent = 'Setting up direct peer-to-peer stream…';
+    } else if (s === 'failed') {
+      $('viewerWaitingTitle').textContent = 'Direct connection blocked by network';
+      $('viewerWaitingSub').textContent = 'Different Wi-Fi/mobile NATs can block direct P2P. Try same Wi-Fi, or add a free TURN server in Settings (gear icon).';
+      toast('WebRTC ICE failed — TURN server may be needed across mobile/Wi-Fi', 'err', 6500);
     }
   };
 
@@ -936,9 +975,16 @@ function ensureViewerPeerConnection() {
     if (v.srcObject !== remoteStream) v.srcObject = remoteStream;
     v.play().catch(() => {});
     if (ev.track.kind === 'video') {
-      $('viewerWaitingOverlay').hidden = true;
-      $('liveStatusBadge').classList.add('live');
-      $('liveStatusText').textContent = 'WATCHING';
+      ev.track.onunmute = () => {
+        $('viewerWaitingOverlay').hidden = true;
+        $('liveStatusBadge').classList.add('live');
+        $('liveStatusText').textContent = 'WATCHING';
+      };
+      if (!ev.track.muted) {
+        $('viewerWaitingOverlay').hidden = true;
+        $('liveStatusBadge').classList.add('live');
+        $('liveStatusText').textContent = 'WATCHING';
+      }
     }
   };
 
@@ -1005,14 +1051,28 @@ async function handleViewerSignal(from, data) {
   const pc = ensureViewerPeerConnection();
   try {
     if (data.type === 'offer' && data.sdp) {
+      $('viewerWaitingTitle').textContent = 'Handshake received…';
+      $('viewerWaitingSub').textContent = 'Opening low-data video & audio tunnel…';
       await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      // Flush queued ICE candidates that arrived before the offer
+      while (state.viewerPendingCandidates.length > 0) {
+        const cand = state.viewerPendingCandidates.shift();
+        await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+      }
       await attachViewerSelfTracks();
       const answer = await pc.createAnswer();
       answer.sdp = mungeOpusSdp(answer.sdp, 'balanced');
       await pc.setLocalDescription(answer);
-      state.signaling.sendSignal(from, { type: 'answer', sdp: pc.localDescription });
+      state.signaling.sendSignal(from, {
+        type: 'answer',
+        sdp: { type: pc.localDescription.type, sdp: pc.localDescription.sdp },
+      });
     } else if (data.type === 'candidate' && data.candidate) {
-      await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      if (pc.remoteDescription && pc.remoteDescription.type) {
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+      } else {
+        state.viewerPendingCandidates.push(data.candidate);
+      }
     }
   } catch (err) {
     console.warn('Viewer signal error:', err);
@@ -1098,6 +1158,7 @@ function leaveSession() {
   try { state.viewerPc?.close(); } catch {}
   state.viewerDc = null;
   state.viewerPc = null;
+  state.viewerPendingCandidates = [];
 
   if (state.viewerSelfStream) {
     state.viewerSelfStream.getTracks().forEach((t) => t.stop());
