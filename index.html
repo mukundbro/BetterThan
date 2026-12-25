@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lowkey — Low-Data Screen Sharing with Stealth Popup &amp; Comment Overlay</title>
+  <meta name="description" content="Stream your screen and audio on low internet while watching friends, hearing them clearly with auto-ducked movie audio, and seeing comment-only text in a tiny hidden popup." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow glow-1" aria-hidden="true"></div>
+  <div class="bg-glow glow-2" aria-hidden="true"></div>
+
+  <!-- Global Header -->
+  <header class="topbar" id="globalHeader">
+    <button class="brand" id="btnHomeBrand" title="Lowkey Home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2.5"></rect>
+          <path d="M8 21h8M12 17v4"></path>
+          <rect x="13" y="6" width="6" height="4.5" rx="1" fill="currentColor" fill-opacity="0.28"></rect>
+        </svg>
+      </span>
+      <span class="brand-name">Low<span>key</span></span>
+    </button>
+
+    <div class="topbar-center" id="topbarRoomInfo" hidden>
+      <span class="live-badge" id="liveStatusBadge">
+        <span class="pulse-dot"></span>
+        <span id="liveStatusText">READY</span>
+      </span>
+      <button class="chip mono" id="btnCopyRoom" title="Copy room code">
+        <span id="roomCodeLabel">—</span>
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+      </button>
+      <button class="chip" id="btnCopyLink" title="Copy shareable invite link">
+        Copy Invite Link
+      </button>
+      <button class="guard-status" id="btnStealthInfo" title="Stealth popup protection status">
+        <span class="g-dot"></span>
+        <span id="guardStatusText">Stealth Ready</span>
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="btn-ghost btn-sm" id="btnOpenTransportChip" title="Change connection transport">
+        <span class="t-dot" id="transportDot"></span>
+        <span id="transportLabel">Internet Room</span>
+      </button>
+      <button class="btn-ghost btn-sm" id="btnOpenStealthGuide">Stealth Guide</button>
+      <button class="btn-icon" id="btnOpenSettings" aria-label="Settings" title="Connection & Advanced Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- VIEW 1: LANDING -->
+  <main class="view view-landing" id="viewLanding">
+    <section class="hero">
+      <div class="hero-eyebrow">
+        <span class="eyebrow-pill">Low Data · Movie Mode</span>
+        <span>Auto-Duck Audio · Comment-Only Text · Tiny Hidden Popup</span>
+      </div>
+      <h1>Watch together low-data.<br /><span class="grad">Keep it Lowkey.</span></h1>
+      <p class="hero-sub">
+        Stream your screen and crisp audio even on slow internet. Friends can talk on mic (movie audio auto-ducks so voices stay clear) or type a note — you see only the comment text in a tiny click-to-expand popup they can’t see.
+      </p>
+    </section>
+
+    <section class="entry-grid">
+      <!-- Host Card -->
+      <div class="glass-card entry-card entry-host">
+        <div class="card-head">
+          <div class="card-icon cyan">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </div>
+          <div>
+            <h2>Host a Stream</h2>
+            <p>Share screen + audio with an invisible viewer popup</p>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Your display name</span>
+          <input type="text" id="hostNameInput" placeholder="e.g. Alex" maxlength="24" />
+        </label>
+
+        <div class="field-row">
+          <label class="field grow">
+            <span>Room code</span>
+            <div class="input-with-btn">
+              <input type="text" id="hostRoomInput" class="mono uppercase" maxlength="16" />
+              <button type="button" class="btn-inline" id="btnGenRoom" title="Generate new room code">New</button>
+            </div>
+          </label>
+          <label class="field narrow">
+            <span>Passcode <small>(opt)</small></span>
+            <input type="text" id="hostPassInput" placeholder="None" maxlength="16" />
+          </label>
+        </div>
+
+        <div class="field">
+          <span>Starting quality profile</span>
+          <select id="hostPresetSelect">
+            <option value="ultra">Ultra Saver — 480p15 · 350 kbps (~150 MB/hr)</option>
+            <option value="text" selected>Crisp Text — 1080p12 · 900 kbps (~385 MB/hr)</option>
+            <option value="balanced">Balanced — 720p30 · 1.4 Mbps (~600 MB/hr)</option>
+            <option value="cinema">Smooth HD — 1080p60 · 3.5 Mbps (~1.5 GB/hr)</option>
+          </select>
+        </div>
+
+        <button class="btn-primary btn-lg full" id="btnStartHost">
+          Start Hosting Room
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"></path></svg>
+        </button>
+      </div>
+
+      <!-- Viewer Card -->
+      <div class="glass-card entry-card">
+        <div class="card-head">
+          <div class="card-icon emerald">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+              <polyline points="10 17 15 12 10 7"></polyline>
+              <line x1="15" y1="12" x2="3" y2="12"></line>
+            </svg>
+          </div>
+          <div>
+            <h2>Join a Stream</h2>
+            <p>Watch in HD and share your cam or voice back</p>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Your name</span>
+          <input type="text" id="viewerNameInput" placeholder="e.g. Sam" maxlength="24" />
+        </label>
+
+        <div class="field-row">
+          <label class="field grow">
+            <span>Room code</span>
+            <input type="text" id="viewerRoomInput" class="mono uppercase" placeholder="ABCD-1234" maxlength="16" />
+          </label>
+          <label class="field narrow">
+            <span>Passcode <small>(if set)</small></span>
+            <input type="text" id="viewerPassInput" placeholder="Optional" maxlength="16" />
+          </label>
+        </div>
+
+        <div class="viewer-join-modes">
+          <label class="radio-pill">
+            <input type="radio" name="joinMedia" value="watch" checked />
+            <span>Watch only</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="joinMedia" value="mic" />
+            <span>+ Mic</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="joinMedia" value="cam" />
+            <span>+ Cam &amp; Mic</span>
+          </label>
+        </div>
+
+        <button class="btn-secondary btn-lg full" id="btnJoinRoom">
+          Join Stream
+        </button>
+      </div>
+    </section>
+
+    <section class="feature-strip">
+      <div class="feat">
+        <strong>Smart Low Data</strong>
+        <span>AV1/VP9 + Opus DTX silence savings + Auto-ABR cut bandwidth sharply on weak connections.</span>
+      </div>
+      <div class="feat">
+        <strong>Tiny Click-to-Expand Popup</strong>
+        <span>Shrinks to a quiet pill during movies. Click to see friends, or leave it tiny so only incoming comment text pops up.</span>
+      </div>
+      <div class="feat">
+        <strong>Auto-Duck Movie Audio</strong>
+        <span>When a friend turns on mic to talk mid-movie, shared audio dips smoothly so their voice stays crystal clear.</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- VIEW 2: HOST STUDIO -->
+  <main class="view view-host" id="viewHost" hidden>
+    <div class="studio-layout">
+      <!-- Left: Preview & Controls -->
+      <section class="stage-col">
+        <!-- Smart Leak / Audio Alert Banners -->
+        <div class="alert-banner warn" id="screenLeakBanner" hidden>
+          <div>
+            <strong>Entire Screen is shared — Stealth Popup may be visible!</strong>
+            <span>Drag the popup to a second monitor, or click <em>Switch Source</em> and choose a <strong>Tab</strong> or <strong>Window</strong> to make it 100% invisible.</span>
+          </div>
+          <button class="btn-sm btn-secondary" id="btnBannerSwitchSource">Switch Source</button>
+        </div>
+
+        <div class="alert-banner info" id="noAudioBanner" hidden>
+          <div>
+            <strong>No system/tab audio detected.</strong>
+            <span>To stream audio, re-share and check <em>"Also share tab/system audio"</em> in the browser picker.</span>
+          </div>
+          <button class="btn-sm btn-secondary" id="btnBannerReshareAudio">Re-share w/ Audio</button>
+        </div>
+
+        <div class="stage-frame glass-card">
+          <video id="hostPreviewVideo" autoplay muted playsinline></video>
+          <div class="stage-empty" id="hostStageEmpty">
+            <div class="stage-empty-icon">
+              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="20" height="14" rx="2"></rect><path d="M8 21h8M12 17v4"></path></svg>
+            </div>
+            <h3>Ready to stream your screen</h3>
+            <p>Pick a <strong>Browser Tab</strong> or <strong>App Window</strong> so your Stealth Viewer Popup stays completely invisible to viewers.</p>
+            <div class="stage-empty-actions">
+              <button class="btn-primary btn-lg" id="btnStartShareBig">
+                Share Screen + Audio
+              </button>
+              <button class="btn-secondary btn-lg" id="btnOpenPopupEmpty">
+                Open Stealth Popup
+              </button>
+            </div>
+          </div>
+
+          <div class="stage-overlay-top" id="hostOverlayTop" hidden>
+            <span class="pill-dark mono" id="hostOverlayRes">—</span>
+            <span class="pill-dark mono" id="hostOverlayCodec">—</span>
+            <span class="pill-dark mono" id="hostOverlayData">0.0 MB sent</span>
+          </div>
+
+          <!-- Floating comment-only text overlay for host (no heavy box blocking the movie!) -->
+          <div class="host-comment-layer" id="hostCommentLayer" aria-live="polite"></div>
+
+          <button class="preview-pause-btn" id="btnToggleLocalPreview" hidden title="Pause local preview to save GPU">
+            Hide Preview
+          </button>
+        </div>
+
+        <!-- Host Transport Bar -->
+        <div class="control-bar glass-card">
+          <div class="cb-group">
+            <button class="btn-primary" id="btnHostShareToggle">Share Screen</button>
+            <button class="btn-stealth" id="btnOpenStealthPopup">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor" fill-opacity="0.35"></rect></svg>
+              <span id="popupBtnLabel">Open Stealth Popup</span>
+            </button>
+            <button class="btn-ghost btn-sm" id="btnManualHandshakeHost" hidden>Manual Connect</button>
+          </div>
+
+          <div class="cb-audio">
+            <button class="audio-pill" id="btnSysAudioMute" title="Mute/unmute shared screen audio">
+              <span class="a-label">SYS</span>
+              <span class="vu-track"><span class="vu-fill" id="vuSystem"></span></span>
+            </button>
+            <button class="audio-pill" id="btnAutoDuckToggle" title="Auto-lower movie volume when a friend speaks">
+              <span class="a-label">DUCK</span>
+            </button>
+            <button class="audio-pill muted" id="btnHostMicToggle" title="Toggle host microphone mixed into stream">
+              <span class="a-label">MIC</span>
+              <span class="vu-track"><span class="vu-fill" id="vuMic"></span></span>
+            </button>
+          </div>
+
+          <div class="cb-group">
+            <button class="btn-danger btn-sm" id="btnLeaveHost">End Room</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Studio Dock -->
+      <aside class="dock-col glass-card">
+        <div class="dock-tabs" role="tablist">
+          <button class="dock-tab active" data-tab="quality">Quality</button>
+          <button class="dock-tab" data-tab="viewers">Viewers <span class="tab-count" id="viewerCountBadge">0</span></button>
+          <button class="dock-tab" data-tab="chat">Chat <span class="tab-count accent" id="chatUnreadHost" hidden>0</span></button>
+        </div>
+
+        <!-- TAB: QUALITY & BANDWIDTH -->
+        <div class="dock-pane active" id="paneQuality">
+          <div class="pane-section">
+            <div class="section-head">
+              <span>Live Quality Preset</span>
+              <label class="switch-inline" title="Automatically reduces bitrate & resolution if network slows down">
+                <input type="checkbox" id="chkAutoAbr" checked />
+                <span>Auto-ABR</span>
+              </label>
+            </div>
+            <div class="preset-grid" id="presetGrid">
+              <button class="preset-card" data-preset="ultra">
+                <div class="pc-top"><strong>Ultra Saver</strong><span>350 kbps</span></div>
+                <small>480p · 15fps · ~150 MB/hr</small>
+              </button>
+              <button class="preset-card active" data-preset="text">
+                <div class="pc-top"><strong>Crisp Text</strong><span>900 kbps</span></div>
+                <small>1080p · 12fps · ~385 MB/hr</small>
+              </button>
+              <button class="preset-card" data-preset="balanced">
+                <div class="pc-top"><strong>Balanced</strong><span>1.4 Mbps</span></div>
+                <small>720p · 30fps · ~600 MB/hr</small>
+              </button>
+              <button class="preset-card" data-preset="cinema">
+                <div class="pc-top"><strong>Smooth HD</strong><span>3.5 Mbps</span></div>
+                <small>1080p · 60fps · ~1.5 GB/hr</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="pane-section">
+            <div class="section-head">
+              <span>Fine-Tune Encoder</span>
+              <span class="mono est-pill" id="estDataRate">~385 MB/hr</span>
+            </div>
+
+            <label class="slider-field">
+              <div><span>Max Bitrate</span><strong class="mono" id="lblBitrateVal">900 kbps</strong></div>
+              <input type="range" id="rngBitrate" min="150" max="6000" step="50" value="900" />
+            </label>
+
+            <label class="slider-field">
+              <div><span>Max Frame Rate</span><strong class="mono" id="lblFpsVal">12 fps</strong></div>
+              <input type="range" id="rngFps" min="5" max="60" step="1" value="12" />
+            </label>
+
+            <div class="field-row tight">
+              <label class="field grow">
+                <span>Codec Order</span>
+                <select id="selCodec">
+                  <option value="auto">Auto (AV1 → VP9 → H.264)</option>
+                  <option value="AV1">AV1 (Smallest data)</option>
+                  <option value="VP9">VP9 (Sharp text)</option>
+                  <option value="H264">H.264 (Hardware / Low CPU)</option>
+                  <option value="VP8">VP8 (Legacy)</option>
+                </select>
+              </label>
+              <label class="field narrow">
+                <span>Scale</span>
+                <select id="selScale">
+                  <option value="1">1.0×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2.0×</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="field-row tight">
+              <label class="field grow">
+                <span>Audio Quality (Opus DTX)</span>
+                <select id="selAudioPreset">
+                  <option value="voice">Voice Saver — 24 kbps mono</option>
+                  <option value="balanced" selected>Balanced — 64 kbps stereo</option>
+                  <option value="hifi">Hi-Fi Music — 128 kbps stereo</option>
+                </select>
+              </label>
+              <label class="field narrow">
+                <span>Hint</span>
+                <select id="selContentHint">
+                  <option value="detail">Detail</option>
+                  <option value="text">Text</option>
+                  <option value="motion">Motion</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="pane-section">
+            <div class="section-head">
+              <span>Live Telemetry</span>
+              <span class="abr-chip" id="abrStatusChip">ABR Ready</span>
+            </div>
+            <canvas id="bitrateChart" class="sparkline" width="280" height="58"></canvas>
+            <div class="telemetry-grid">
+              <div class="t-box"><span>Upload</span><strong class="mono" id="statUpload">0 kbps</strong></div>
+              <div class="t-box"><span>FPS</span><strong class="mono" id="statFps">0</strong></div>
+              <div class="t-box"><span>Latency</span><strong class="mono" id="statRtt">— ms</strong></div>
+              <div class="t-box"><span>Loss</span><strong class="mono" id="statLoss">0.0%</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: VIEWERS -->
+        <div class="dock-pane" id="paneViewers">
+          <div class="stealth-box">
+            <div>
+              <strong>Stealth Hide on Main Page</strong>
+              <small>Keeps viewer webcams off this tab so only your detached popup shows them.</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="chkStealthHideMain" checked />
+              <span class="slider-toggle"></span>
+            </label>
+          </div>
+          <div id="hostViewerList" class="viewer-list">
+            <div class="empty-inline">
+              No viewers yet. Copy your room code or invite link above to let friends join.
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: CHAT -->
+        <div class="dock-pane pane-chat" id="paneChatHost">
+          <div class="chat-feed" id="chatFeedHost"></div>
+          <div class="reaction-row">
+            <button class="react-btn" data-react="👍">👍</button>
+            <button class="react-btn" data-react="🔥">🔥</button>
+            <button class="react-btn" data-react="❤️">❤️</button>
+            <button class="react-btn" data-react="😂">😂</button>
+            <button class="react-btn" data-react="👏">👏</button>
+          </div>
+          <form class="chat-form" id="chatFormHost">
+            <input type="text" id="chatInputHost" placeholder="Send a message…" maxlength="240" autocomplete="off" />
+            <button type="submit" class="btn-primary btn-sm">Send</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- VIEW 3: VIEWER STAGE -->
+  <main class="view view-viewer" id="viewViewer" hidden>
+    <div class="viewer-layout">
+      <section class="viewer-stage-wrap glass-card" id="viewerStageWrap">
+        <video id="viewerRemoteVideo" autoplay playsinline></video>
+        <div class="stage-empty" id="viewerWaitingOverlay">
+          <div class="spinner"></div>
+          <h3 id="viewerWaitingTitle">Connecting to host…</h3>
+          <p id="viewerWaitingSub">Once the host shares their screen, it will appear here in crisp low-data quality.</p>
+          <button class="btn-secondary btn-sm" id="btnManualHandshakeViewer" hidden>Manual Connect</button>
+        </div>
+
+        <div class="reaction-float-layer" id="reactionLayer"></div>
+
+        <!-- Stats for Nerds overlay -->
+        <div class="stats-overlay mono" id="viewerStatsOverlay" hidden>
+          <div><span>Resolution</span><strong id="vStatRes">—</strong></div>
+          <div><span>Bitrate</span><strong id="vStatBitrate">0 kbps</strong></div>
+          <div><span>FPS</span><strong id="vStatFps">0</strong></div>
+          <div><span>Codec</span><strong id="vStatCodec">—</strong></div>
+          <div><span>RTT / Loss</span><strong id="vStatNet">—</strong></div>
+          <div><span>Downloaded</span><strong id="vStatBytes">0.0 MB</strong></div>
+        </div>
+
+        <!-- Viewer Hover Toolbar -->
+        <div class="viewer-toolbar">
+          <div class="vt-group">
+            <button class="vt-btn" id="btnViewerMute" title="Mute stream">Audio On</button>
+            <input type="range" id="viewerVolume" min="0" max="1" step="0.05" value="1" title="Stream volume" />
+          </div>
+          <div class="vt-group">
+            <button class="vt-btn" id="btnViewerZoom" title="Zoom to read small text">1×</button>
+            <button class="vt-btn" id="btnViewerStats" title="Toggle live stats overlay">Stats</button>
+            <button class="vt-btn" id="btnViewerLowData" title="Ask host to lower bandwidth">Save Data</button>
+            <button class="vt-btn" id="btnViewerSnap" title="Save screenshot">Snap</button>
+            <button class="vt-btn" id="btnViewerFullscreen" title="Fullscreen">Full</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Viewer Compact Side Chat & Self Dock -->
+      <aside class="viewer-side glass-card">
+        <div class="self-cam-box">
+          <video id="viewerSelfVideo" autoplay muted playsinline></video>
+          <div class="self-cam-off" id="viewerSelfPlaceholder">
+            <span>Camera Off · Low Upload Mode</span>
+          </div>
+          <div class="self-cam-controls">
+            <button class="btn-secondary btn-sm" id="btnViewerToggleCam">Cam Off</button>
+            <button class="btn-secondary btn-sm" id="btnViewerToggleMic">Mic Off</button>
+          </div>
+        </div>
+
+        <div class="viewer-chat-wrap">
+          <div class="chat-feed" id="chatFeedViewer"></div>
+          <div class="reaction-row">
+            <button class="react-btn" data-react="👍">👍</button>
+            <button class="react-btn" data-react="🔥">🔥</button>
+            <button class="react-btn" data-react="❤️">❤️</button>
+            <button class="react-btn" data-react="😂">😂</button>
+            <button class="react-btn" data-react="👏">👏</button>
+          </div>
+          <form class="chat-form" id="chatFormViewer">
+            <input type="text" id="chatInputViewer" placeholder="Type a note (host sees only text)…" maxlength="240" autocomplete="off" />
+            <button type="submit" class="btn-primary btn-sm">Send</button>
+          </form>
+        </div>
+
+        <button class="btn-danger btn-sm full" id="btnLeaveViewer">Leave Stream</button>
+      </aside>
+    </div>
+  </main>
+
+  <!-- MODAL: SETTINGS -->
+  <div class="modal-backdrop" id="modalSettings" hidden>
+    <div class="modal glass-card" role="dialog" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h3 id="settingsTitle">Connection &amp; Stealth Settings</h3>
+        <button class="btn-icon" data-close="modalSettings">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>Signaling Transport</span>
+          <select id="setTransport">
+            <option value="peerjs">Internet Room (PeerJS Cloud — No server needed!)</option>
+            <option value="broadcast">Local Tabs Demo (Same browser, zero internet!)</option>
+            <option value="ws">Self-Hosted WebSocket (server.js)</option>
+            <option value="manual">Manual P2P (Copy-Paste SDP — zero broker)</option>
+          </select>
+        </label>
+        <p class="hint" id="transportHint">Uses PeerJS public signaling to match room codes globally; video/audio flow directly P2P over encrypted WebRTC.</p>
+
+        <label class="field" id="wsUrlWrap" hidden>
+          <span>WebSocket Server URL</span>
+          <input type="text" id="setWsUrl" placeholder="ws://localhost:8080/ws" class="mono" />
+        </label>
+
+        <label class="field">
+          <span>Stealth Popup Mode</span>
+          <select id="setPopupMode">
+            <option value="auto">Auto (Always-On-Top Document PiP → Popup)</option>
+            <option value="window">Detached Browser Popup Window</option>
+            <option value="native-pip">Native Video Picture-in-Picture</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Custom TURN Server URL <small>(optional — helps strict firewalls/mobile NATs)</small></span>
+          <input type="text" id="setTurnUrl" placeholder="turn:your-turn-server:3478" class="mono" />
+        </label>
+        <div class="field-row">
+          <label class="field grow">
+            <span>TURN Username</span>
+            <input type="text" id="setTurnUser" placeholder="optional" />
+          </label>
+          <label class="field grow">
+            <span>TURN Credential</span>
+            <input type="password" id="setTurnPass" placeholder="optional" />
+          </label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-ghost" data-close="modalSettings">Cancel</button>
+        <button class="btn-primary" id="btnSaveSettings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: STEALTH GUIDE -->
+  <div class="modal-backdrop" id="modalStealthGuide" hidden>
+    <div class="modal glass-card" role="dialog" aria-labelledby="stealthTitle">
+      <div class="modal-head">
+        <h3 id="stealthTitle">How the Invisible Viewer Popup Works</h3>
+        <button class="btn-icon" data-close="modalStealthGuide">&times;</button>
+      </div>
+      <div class="modal-body guide-body">
+        <div class="guide-row ok">
+          <span class="g-badge">100% HIDDEN</span>
+          <div>
+            <strong>Share a Browser Tab</strong>
+            <p>Only that tab’s contents are captured. Your floating Always-On-Top Stealth Popup sits outside the tab and is completely invisible to viewers.</p>
+          </div>
+        </div>
+        <div class="guide-row ok">
+          <span class="g-badge">100% HIDDEN</span>
+          <div>
+            <strong>Share a Specific App Window</strong>
+            <p>e.g. VS Code, Game, PowerPoint, or Chrome Window. Because the Stealth Popup is its own separate OS window, viewers never see it — even when it floats on top!</p>
+          </div>
+        </div>
+        <div class="guide-row warn">
+          <span class="g-badge">CAREFUL</span>
+          <div>
+            <strong>Share Entire Screen</strong>
+            <p>Browsers capture every pixel on the chosen monitor. Place the popup on a <strong>2nd monitor</strong> so it stays hidden. (On a single monitor, use Tab/Window share — or wrap Lowkey in Electron with <code>setContentProtection(true)</code> to exclude the popup at the Windows OS level!)</p>
+          </div>
+        </div>
+        <div class="guide-tip">
+          <strong>Pro tip:</strong> Keep <em>Stealth Hide on Main Page</em> turned ON so viewer cameras never appear inside the main Lowkey tab either.
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn-primary" data-close="modalStealthGuide">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: MANUAL SDP HANDSHAKE -->
+  <div class="modal-backdrop" id="modalManual" hidden>
+    <div class="modal glass-card" role="dialog" aria-labelledby="manualTitle">
+      <div class="modal-head">
+        <h3 id="manualTitle">Direct Copy-Paste P2P Handshake</h3>
+        <button class="btn-icon" data-close="modalManual">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint">Connect without any signaling server by exchanging these encrypted WebRTC blobs over WhatsApp, Discord, or email.</p>
+        <div id="manualHostPanel" hidden>
+          <label class="field">
+            <span>1. Copy this Host Offer and send it to your viewer</span>
+            <textarea id="manualOfferOut" class="mono" rows="4" readonly placeholder="Click Generate Offer…"></textarea>
+          </label>
+          <button class="btn-secondary btn-sm" id="btnManualCreateOffer">Generate New Offer</button>
+          <label class="field" style="margin-top:12px;">
+            <span>2. Paste the Viewer's Answer here</span>
+            <textarea id="manualAnswerIn" class="mono" rows="4" placeholder="Paste viewer answer JSON…"></textarea>
+          </label>
+          <button class="btn-primary btn-sm" id="btnManualAcceptAnswer">Accept Answer &amp; Connect</button>
+        </div>
+
+        <div id="manualViewerPanel" hidden>
+          <label class="field">
+            <span>1. Paste the Host's Offer here</span>
+            <textarea id="manualOfferIn" class="mono" rows="4" placeholder="Paste host offer JSON…"></textarea>
+          </label>
+          <button class="btn-secondary btn-sm" id="btnManualAcceptOffer">Generate Answer</button>
+          <label class="field" style="margin-top:12px;">
+            <span>2. Copy this Answer and send it back to the Host</span>
+            <textarea id="manualAnswerOut" class="mono" rows="4" readonly placeholder="Answer will appear here…"></textarea>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
